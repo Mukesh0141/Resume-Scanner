@@ -1,13 +1,13 @@
 import crypto from "crypto";
 import bcrypt from "bcryptjs";
-import { cookies } from "next/headers";
+import { cookies, headers } from "next/headers";
 import { getDb } from "./db";
 import type { User } from "@/types";
 
 const SESSION_COOKIE = "cp_session";
+const ACCOUNT_COOKIE = "cp_acct";
 const AUTH_SECRET = process.env.AUTH_SECRET || "careerpulse-dev-secret-change-in-production-32chars";
 
-// Simple in-memory sliding-window rate limiter per key
 const rateLimitMap = new Map<string, { count: number; resetAt: number }>();
 
 export function checkRateLimit(key: string, maxRequests = 30, windowMs = 60_000): boolean {
@@ -17,9 +17,7 @@ export function checkRateLimit(key: string, maxRequests = 30, windowMs = 60_000)
     rateLimitMap.set(key, { count: 1, resetAt: now + windowMs });
     return true;
   }
-  if (entry.count >= maxRequests) {
-    return false;
-  }
+  if (entry.count >= maxRequests) return false;
   entry.count += 1;
   return true;
 }
@@ -35,20 +33,26 @@ export function verifyPassword(password: string, hash: string): boolean {
 interface SessionPayload {
   userId: string;
   email: string;
+  name?: string;
+  auth_provider?: string;
   exp: number;
 }
 
-export function signSessionToken(payload: Omit<SessionPayload, "exp">): string {
-  const full: SessionPayload = {
-    ...payload,
-    exp: Date.now() + 1000 * 60 * 60 * 24 * 7, // 7 days
-  };
-  const data = Buffer.from(JSON.stringify(full)).toString("base64url");
+interface AccountBackupPayload {
+  id: string;
+  email: string;
+  name: string;
+  password_hash: string;
+  exp: number;
+}
+
+function signPayload<T extends object>(payload: T): string {
+  const data = Buffer.from(JSON.stringify(payload)).toString("base64url");
   const sig = crypto.createHmac("sha256", AUTH_SECRET).update(data).digest("base64url");
   return `${data}.${sig}`;
 }
 
-export function verifySessionToken(token: string): SessionPayload | null {
+function verifyPayload<T extends { exp: number }>(token: string): T | null {
   try {
     const [data, sig] = token.split(".");
     if (!data || !sig) return null;
@@ -56,7 +60,7 @@ export function verifySessionToken(token: string): SessionPayload | null {
     if (!crypto.timingSafeEqual(Buffer.from(sig), Buffer.from(expected))) {
       return null;
     }
-    const parsed = JSON.parse(Buffer.from(data, "base64url").toString("utf-8")) as SessionPayload;
+    const parsed = JSON.parse(Buffer.from(data, "base64url").toString("utf-8")) as T;
     if (Date.now() > parsed.exp) return null;
     return parsed;
   } catch {
@@ -64,16 +68,63 @@ export function verifySessionToken(token: string): SessionPayload | null {
   }
 }
 
-export async function setSessionCookie(userId: string, email: string) {
-  const token = signSessionToken({ userId, email });
+async function isHttpsRequest(): Promise<boolean> {
+  if (process.env.VERCEL) return true;
+  try {
+    const h = await headers();
+    return h.get("x-forwarded-proto") === "https";
+  } catch {
+    return false;
+  }
+}
+
+export async function setSessionCookie(
+  userId: string,
+  email: string,
+  name?: string,
+  auth_provider = "email"
+) {
+  const token = signPayload<SessionPayload>({
+    userId,
+    email,
+    name,
+    auth_provider,
+    exp: Date.now() + 1000 * 60 * 60 * 24 * 7,
+  });
   const cookieStore = await cookies();
+  const secure = await isHttpsRequest();
   cookieStore.set(SESSION_COOKIE, token, {
     httpOnly: true,
     sameSite: "lax",
     path: "/",
-    secure: process.env.NODE_ENV === "production",
+    secure,
     maxAge: 60 * 60 * 24 * 7,
   });
+}
+
+export async function setAccountBackupCookie(acct: Omit<AccountBackupPayload, "exp">) {
+  const token = signPayload<AccountBackupPayload>({
+    ...acct,
+    exp: Date.now() + 1000 * 60 * 60 * 24 * 30,
+  });
+  const cookieStore = await cookies();
+  const secure = await isHttpsRequest();
+  cookieStore.set(ACCOUNT_COOKIE, token, {
+    httpOnly: true,
+    sameSite: "lax",
+    path: "/",
+    secure,
+    maxAge: 60 * 60 * 24 * 30,
+  });
+}
+
+export async function getAccountBackupFromCookie(email: string): Promise<AccountBackupPayload | null> {
+  const cookieStore = await cookies();
+  const token = cookieStore.get(ACCOUNT_COOKIE)?.value;
+  if (!token) return null;
+  const parsed = verifyPayload<AccountBackupPayload>(token);
+  if (!parsed || parsed.email !== email) return null;
+  return parsed;
 }
 
 export async function clearSessionCookie() {
@@ -85,12 +136,31 @@ export async function getSessionUser(): Promise<User | null> {
   const cookieStore = await cookies();
   const token = cookieStore.get(SESSION_COOKIE)?.value;
   if (!token) return null;
-  const payload = verifySessionToken(token);
+  const payload = verifyPayload<SessionPayload>(token);
   if (!payload) return null;
+
   const db = getDb();
-  const row = db
+  let row = db
     .prepare("SELECT id, email, name, auth_provider, created_at FROM users WHERE id = ?")
     .get(payload.userId) as User | undefined;
+
+  // Ensure user exists in ephemeral serverless SQLite instances (e.g. Vercel /tmp)
+  if (!row) {
+    const now = new Date().toISOString();
+    const fallbackName = payload.name || payload.email.split("@")[0];
+    const provider = payload.auth_provider || "email";
+    db.prepare(
+      "INSERT OR IGNORE INTO users (id, email, name, password_hash, auth_provider, created_at) VALUES (?, ?, ?, '', ?, ?)"
+    ).run(payload.userId, payload.email, fallbackName, provider, now);
+    db.prepare(
+      "INSERT OR IGNORE INTO user_profiles (user_id, target_role, experience_level, updated_at) VALUES (?, '', 'fresher', ?)"
+    ).run(payload.userId, now);
+
+    row = db
+      .prepare("SELECT id, email, name, auth_provider, created_at FROM users WHERE id = ?")
+      .get(payload.userId) as User | undefined;
+  }
+
   return row ?? null;
 }
 

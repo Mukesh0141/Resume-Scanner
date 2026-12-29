@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { getDb } from "@/lib/db";
-import { checkRateLimit, createId, hashPassword, setSessionCookie } from "@/lib/auth";
+import { checkRateLimit, createId, hashPassword, setAccountBackupCookie, setSessionCookie } from "@/lib/auth";
 
 const RegisterSchema = z.object({
   name: z.string().min(2, "Name must be at least 2 characters").max(80),
@@ -44,7 +44,13 @@ export async function POST(req: Request) {
       "INSERT INTO user_profiles (user_id, target_role, experience_level, updated_at) VALUES (?, ?, ?, ?)"
     ).run(userId, targetRole.trim(), experienceLevel, now);
 
-    await setSessionCookie(userId, email);
+    await setSessionCookie(userId, email, name.trim(), "email");
+    await setAccountBackupCookie({
+      id: userId,
+      email,
+      name: name.trim(),
+      password_hash: passwordHash,
+    });
 
     return NextResponse.json({
       user: { id: userId, email, name: name.trim(), auth_provider: "email", created_at: now },

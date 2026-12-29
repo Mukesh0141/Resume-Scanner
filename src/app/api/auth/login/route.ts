@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { getDb } from "@/lib/db";
-import { checkRateLimit, setSessionCookie, verifyPassword } from "@/lib/auth";
+import { checkRateLimit, getAccountBackupFromCookie, setSessionCookie, verifyPassword } from "@/lib/auth";
 
 const LoginSchema = z.object({
   email: z.string().email("Valid email is required").toLowerCase(),
@@ -23,17 +23,38 @@ export async function POST(req: Request) {
 
     const { email, password } = parsed.data;
     const db = getDb();
-    const user = db
+    let user = db
       .prepare("SELECT id, email, name, password_hash, auth_provider, created_at FROM users WHERE email = ?")
       .get(email) as
       | { id: string; email: string; name: string; password_hash: string; auth_provider: string; created_at: string }
       | undefined;
 
-    if (!user || !verifyPassword(password, user.password_hash)) {
+    if (!user) {
+      const backup = await getAccountBackupFromCookie(email);
+      if (backup) {
+        const now = new Date().toISOString();
+        db.prepare(
+          "INSERT OR IGNORE INTO users (id, email, name, password_hash, auth_provider, created_at) VALUES (?, ?, ?, ?, 'email', ?)"
+        ).run(backup.id, backup.email, backup.name, backup.password_hash, now);
+        db.prepare(
+          "INSERT OR IGNORE INTO user_profiles (user_id, target_role, experience_level, updated_at) VALUES (?, '', 'fresher', ?)"
+        ).run(backup.id, now);
+        user = {
+          id: backup.id,
+          email: backup.email,
+          name: backup.name,
+          password_hash: backup.password_hash,
+          auth_provider: "email",
+          created_at: now,
+        };
+      }
+    }
+
+    if (!user || !user.password_hash || !verifyPassword(password, user.password_hash)) {
       return NextResponse.json({ error: "Invalid email or password." }, { status: 401 });
     }
 
-    await setSessionCookie(user.id, user.email);
+    await setSessionCookie(user.id, user.email, user.name, user.auth_provider);
 
     return NextResponse.json({
       user: {
