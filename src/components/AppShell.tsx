@@ -17,6 +17,7 @@ import {
   X,
 } from "lucide-react";
 import { getCached, invalidateCache, setCached } from "@/lib/clientCache";
+import { ThemeToggle } from "@/components/ThemeToggle";
 import type { User } from "@/types";
 
 const NAV_ITEMS = [
@@ -182,7 +183,10 @@ export function AppShell({
               {subtitle && <p className="hidden text-xs text-slate-500 sm:block">{subtitle}</p>}
             </div>
           </div>
-          {actions && <div className="flex items-center gap-2.5">{actions}</div>}
+          <div className="flex items-center gap-2.5">
+            {actions}
+            <ThemeToggle />
+          </div>
         </header>
 
         <main className="mx-auto w-full max-w-7xl flex-1 p-4 sm:p-8">{children}</main>

@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { ThemeToggle } from "@/components/ThemeToggle";
 import {
   ArrowRight,
   BarChart3,
@@ -119,6 +120,7 @@ export default function LandingPage() {
             >
               Get Started Free
             </Link>
+            <ThemeToggle className="border-slate-700 bg-slate-900 text-slate-200 hover:bg-slate-800" />
           </div>
         </div>
       </header>

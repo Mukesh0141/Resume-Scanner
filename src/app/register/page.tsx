@@ -4,6 +4,7 @@ import React, { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ArrowRight, Briefcase, Lock, Mail, Sparkles, User } from "lucide-react";
+import { ThemeToggle } from "@/components/ThemeToggle";
 
 export default function RegisterPage() {
   const router = useRouter();
@@ -39,7 +40,10 @@ export default function RegisterPage() {
   }
 
   return (
-    <div className="flex min-h-screen items-center justify-center bg-[#0A0F1E] px-4 py-12">
+    <div className="relative flex min-h-screen items-center justify-center bg-[#0A0F1E] px-4 py-12">
+      <div className="absolute top-4 right-4">
+        <ThemeToggle className="border-slate-700 bg-slate-900 text-slate-200 hover:bg-slate-800" />
+      </div>
       <div className="w-full max-w-md rounded-2xl border border-slate-800 bg-slate-900/90 p-8 text-white shadow-2xl">
         <Link href="/" className="mb-8 flex items-center gap-2.5">
           <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-blue-600">
