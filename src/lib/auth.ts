@@ -8,6 +8,39 @@ const SESSION_COOKIE = "cp_session";
 const ACCOUNT_COOKIE = "cp_acct";
 const AUTH_SECRET = process.env.AUTH_SECRET || "careerpulse-dev-secret-change-in-production-32chars";
 
+const SUPABASE_URL = process.env.NEXT_PUBLIC_SUPABASE_URL || "";
+const SUPABASE_SERVICE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY || "";
+
+export function hasSupabaseConfig(): boolean {
+  return Boolean(SUPABASE_URL && SUPABASE_SERVICE_KEY);
+}
+
+export async function supabaseFetch<T>(
+  table: string,
+  options: { method?: string; query?: string; body?: unknown; prefer?: string } = {}
+): Promise<T | null> {
+  if (!hasSupabaseConfig()) return null;
+  try {
+    const url = `${SUPABASE_URL.replace(/\/$/, "")}/rest/v1/${table}${options.query || ""}`;
+    const res = await fetch(url, {
+      method: options.method || "GET",
+      headers: {
+        apikey: SUPABASE_SERVICE_KEY,
+        Authorization: `Bearer ${SUPABASE_SERVICE_KEY}`,
+        "Content-Type": "application/json",
+        ...(options.prefer ? { Prefer: options.prefer } : {}),
+      },
+      body: options.body ? JSON.stringify(options.body) : undefined,
+      signal: AbortSignal.timeout(5000),
+    });
+    if (!res.ok) return null;
+    const text = await res.text();
+    return text ? (JSON.parse(text) as T) : null;
+  } catch {
+    return null;
+  }
+}
+
 const rateLimitMap = new Map<string, { count: number; resetAt: number }>();
 
 export function checkRateLimit(key: string, maxRequests = 30, windowMs = 60_000): boolean {
@@ -38,11 +71,15 @@ interface SessionPayload {
   exp: number;
 }
 
-interface AccountBackupPayload {
+interface AccountBackupItem {
   id: string;
   email: string;
   name: string;
   password_hash: string;
+}
+
+interface AccountBackupPayload {
+  accounts: AccountBackupItem[];
   exp: number;
 }
 
@@ -102,29 +139,34 @@ export async function setSessionCookie(
   });
 }
 
-export async function setAccountBackupCookie(acct: Omit<AccountBackupPayload, "exp">) {
-  const token = signPayload<AccountBackupPayload>({
-    ...acct,
-    exp: Date.now() + 1000 * 60 * 60 * 24 * 30,
-  });
+export async function setAccountBackupCookie(acct: AccountBackupItem) {
   const cookieStore = await cookies();
+  const existingToken = cookieStore.get(ACCOUNT_COOKIE)?.value;
+  const existing = existingToken ? verifyPayload<AccountBackupPayload>(existingToken) : null;
+  const prevAccounts = Array.isArray(existing?.accounts) ? existing.accounts : [];
+  const merged = [acct, ...prevAccounts.filter((a) => a.email !== acct.email)].slice(0, 5);
+
+  const token = signPayload<AccountBackupPayload>({
+    accounts: merged,
+    exp: Date.now() + 1000 * 60 * 60 * 24 * 90,
+  });
   const secure = await isHttpsRequest();
   cookieStore.set(ACCOUNT_COOKIE, token, {
     httpOnly: true,
     sameSite: "lax",
     path: "/",
     secure,
-    maxAge: 60 * 60 * 24 * 30,
+    maxAge: 60 * 60 * 24 * 90,
   });
 }
 
-export async function getAccountBackupFromCookie(email: string): Promise<AccountBackupPayload | null> {
+export async function getAccountBackupFromCookie(email: string): Promise<AccountBackupItem | null> {
   const cookieStore = await cookies();
   const token = cookieStore.get(ACCOUNT_COOKIE)?.value;
   if (!token) return null;
   const parsed = verifyPayload<AccountBackupPayload>(token);
-  if (!parsed || parsed.email !== email) return null;
-  return parsed;
+  if (!parsed || !Array.isArray(parsed.accounts)) return null;
+  return parsed.accounts.find((a) => a.email === email) || null;
 }
 
 export async function clearSessionCookie() {
@@ -144,7 +186,6 @@ export async function getSessionUser(): Promise<User | null> {
     .prepare("SELECT id, email, name, auth_provider, created_at FROM users WHERE id = ?")
     .get(payload.userId) as User | undefined;
 
-  // Ensure user exists in ephemeral serverless SQLite instances (e.g. Vercel /tmp)
   if (!row) {
     const now = new Date().toISOString();
     const fallbackName = payload.name || payload.email.split("@")[0];

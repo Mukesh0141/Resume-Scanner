@@ -1,7 +1,14 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { getDb } from "@/lib/db";
-import { checkRateLimit, createId, hashPassword, setAccountBackupCookie, setSessionCookie } from "@/lib/auth";
+import {
+  checkRateLimit,
+  createId,
+  hashPassword,
+  setAccountBackupCookie,
+  setSessionCookie,
+  supabaseFetch,
+} from "@/lib/auth";
 
 const RegisterSchema = z.object({
   name: z.string().min(2, "Name must be at least 2 characters").max(80),
@@ -43,6 +50,18 @@ export async function POST(req: Request) {
     db.prepare(
       "INSERT INTO user_profiles (user_id, target_role, experience_level, updated_at) VALUES (?, ?, ?, ?)"
     ).run(userId, targetRole.trim(), experienceLevel, now);
+
+    // Sync to Supabase PostgreSQL if configured
+    await supabaseFetch("users", {
+      method: "POST",
+      prefer: "resolution=merge-duplicates",
+      body: { id: userId, email, name: name.trim(), password_hash: passwordHash, auth_provider: "email", created_at: now },
+    });
+    await supabaseFetch("user_profiles", {
+      method: "POST",
+      prefer: "resolution=merge-duplicates",
+      body: { user_id: userId, target_role: targetRole.trim(), experience_level: experienceLevel, updated_at: now },
+    });
 
     await setSessionCookie(userId, email, name.trim(), "email");
     await setAccountBackupCookie({

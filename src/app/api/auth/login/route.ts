@@ -1,7 +1,14 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { getDb } from "@/lib/db";
-import { checkRateLimit, getAccountBackupFromCookie, setSessionCookie, verifyPassword } from "@/lib/auth";
+import {
+  checkRateLimit,
+  getAccountBackupFromCookie,
+  setAccountBackupCookie,
+  setSessionCookie,
+  supabaseFetch,
+  verifyPassword,
+} from "@/lib/auth";
 
 const LoginSchema = z.object({
   email: z.string().email("Valid email is required").toLowerCase(),
@@ -30,6 +37,22 @@ export async function POST(req: Request) {
       | undefined;
 
     if (!user) {
+      // 1. Check Supabase PostgreSQL if configured
+      const sbUsers = await supabaseFetch<
+        Array<{ id: string; email: string; name: string; password_hash: string; auth_provider: string; created_at: string }>
+      >("users", { query: `?email=eq.${encodeURIComponent(email)}&limit=1` });
+
+      if (sbUsers && sbUsers[0]) {
+        const sbUser = sbUsers[0];
+        db.prepare(
+          "INSERT OR IGNORE INTO users (id, email, name, password_hash, auth_provider, created_at) VALUES (?, ?, ?, ?, ?, ?)"
+        ).run(sbUser.id, sbUser.email, sbUser.name, sbUser.password_hash, sbUser.auth_provider || "email", sbUser.created_at);
+        user = sbUser;
+      }
+    }
+
+    if (!user) {
+      // 2. Fallback to signed multi-account cookie for ephemeral serverless containers
       const backup = await getAccountBackupFromCookie(email);
       if (backup) {
         const now = new Date().toISOString();
@@ -55,6 +78,12 @@ export async function POST(req: Request) {
     }
 
     await setSessionCookie(user.id, user.email, user.name, user.auth_provider);
+    await setAccountBackupCookie({
+      id: user.id,
+      email: user.email,
+      name: user.name,
+      password_hash: user.password_hash,
+    });
 
     return NextResponse.json({
       user: {
