@@ -71,11 +71,15 @@ export default function DashboardPage() {
       fetch("/api/roadmap").then((r) => (r.ok ? r.json() : { roadmap: null })),
     ])
       .then(([scanData, rmData]) => {
-        setCached("api:scan", scanData);
-        setCached("api:roadmap", rmData);
-        setLatestScan(scanData.scan || null);
-        setScans(scanData.scans || []);
-        setRoadmap(rmData.roadmap || null);
+        if (scanData.scan) {
+          setCached("api:scan", scanData);
+          setLatestScan(scanData.scan);
+          setScans(scanData.scans || []);
+        }
+        if (rmData.roadmap) {
+          setCached("api:roadmap", rmData);
+          setRoadmap(rmData.roadmap);
+        }
       })
       .finally(() => setLoading(false));
   }, []);

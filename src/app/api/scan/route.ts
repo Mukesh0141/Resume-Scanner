@@ -282,6 +282,7 @@ export async function POST(req: Request) {
       scan: {
         id: scanId,
         resume_id: resumeId,
+        file_name: file?.name || "Uploaded Resume",
         target_role: targetRole,
         career_readiness_score: readiness.overallScore,
         readiness_breakdown: readiness,

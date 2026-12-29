@@ -28,8 +28,8 @@ export default function InterviewPage() {
     fetch("/api/interview")
       .then((r) => (r.ok ? r.json() : { session: null }))
       .then((d) => {
-        setCached("api:interview", d);
         if (d.session) {
+          setCached("api:interview", d);
           setSession(d.session);
           setTargetRole(d.session.target_role);
           const initDrafts: Record<string, string> = {};

@@ -25,7 +25,7 @@ import {
 } from "recharts";
 import { AppShell } from "@/components/AppShell";
 import { ScoreRing } from "@/components/ScoreRing";
-import { getCached, invalidateCache, setCached } from "@/lib/clientCache";
+import { getCached, setCached } from "@/lib/clientCache";
 import type {
   ATSScoreBreakdown,
   CareerReadinessBreakdown,
@@ -76,15 +76,17 @@ export default function ScannerPage() {
     fetch("/api/resumes")
       .then((r) => (r.ok ? r.json() : { resumes: [] }))
       .then((d) => {
-        setCached("api:resumes", d);
-        setSavedResumes(d.resumes || []);
+        if (d.resumes && d.resumes.length > 0) {
+          setCached("api:resumes", d);
+          setSavedResumes(d.resumes);
+        }
       });
 
     fetch("/api/scan")
       .then((r) => (r.ok ? r.json() : { scan: null }))
       .then((d) => {
-        setCached("api:scan", d);
         if (d.scan) {
+          setCached("api:scan", d);
           setScanResult(d.scan);
           setTargetRole(d.scan.target_role || "");
         }
@@ -120,11 +122,15 @@ export default function ScannerPage() {
       }
       setScanResult(data.scan);
       setActiveTab("ats");
-      invalidateCache("api:scan");
-      invalidateCache("api:resumes");
+      const prevScans = getCached<{ scan: ScanResultPayload | null; scans: ScanResultPayload[] }>("api:scan")?.scans || [];
+      const updatedScans = [data.scan, ...prevScans.filter((s) => s.id !== data.scan.id)].slice(0, 20);
+      setCached("api:scan", { scan: data.scan, scans: updatedScans });
       // Refresh saved resumes list
       const rList = await fetch("/api/resumes").then((r) => r.json());
-      setSavedResumes(rList.resumes || []);
+      if (rList.resumes && rList.resumes.length > 0) {
+        setCached("api:resumes", rList);
+        setSavedResumes(rList.resumes);
+      }
     } catch {
       setError("Network error while analyzing your resume.");
     } finally {

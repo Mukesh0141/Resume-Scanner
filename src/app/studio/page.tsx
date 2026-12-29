@@ -19,8 +19,8 @@ export default function StudioPage() {
     fetch("/api/scan")
       .then((r) => (r.ok ? r.json() : { scan: null }))
       .then((d) => {
-        setCached("api:scan", d);
         if (d.scan) {
+          setCached("api:scan", d);
           setSuggestions(d.scan.suggestions || []);
           setParsedResume(d.scan.parsed_resume || null);
           setTargetRole(d.scan.target_role || "");

@@ -70,9 +70,9 @@ export default function BuilderPage() {
     fetch("/api/resumes")
       .then((r) => (r.ok ? r.json() : { resumes: [] }))
       .then((d) => {
-        setCached("api:resumes", d);
         const latest = d.resumes?.[0];
         if (latest) {
+          setCached("api:resumes", d);
           setResumeId(latest.id);
           setBuilder(latest.builder_json || { ...EMPTY_BUILDER, ...latest.parsed_json });
         }

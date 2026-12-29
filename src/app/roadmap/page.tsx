@@ -25,8 +25,8 @@ export default function RoadmapPage() {
     fetch("/api/roadmap")
       .then((r) => (r.ok ? r.json() : { roadmap: null }))
       .then((d) => {
-        setCached("api:roadmap", d);
         if (d.roadmap) {
+          setCached("api:roadmap", d);
           setRoadmap(d.roadmap);
           setTargetRole(d.roadmap.target_role);
           setDurationDays(d.roadmap.duration_days);
