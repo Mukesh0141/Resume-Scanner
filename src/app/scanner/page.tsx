@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import React, { useState } from "react";
 import Link from "next/link";
 import {
   AlertTriangle,
@@ -46,16 +46,8 @@ interface ScanResultPayload {
   ats_score: ATSScoreBreakdown;
 }
 
-interface SavedResumeOption {
-  id: string;
-  file_name: string;
-  created_at: string;
-}
-
 export default function ScannerPage() {
   const [file, setFile] = useState<File | null>(null);
-  const [savedResumes, setSavedResumes] = useState<SavedResumeOption[]>([]);
-  const [selectedResumeId, setSelectedResumeId] = useState("");
   const [targetRole, setTargetRole] = useState("");
   const [jobDescription, setJobDescription] = useState("");
   const [jobUrl, setJobUrl] = useState("");
@@ -64,40 +56,11 @@ export default function ScannerPage() {
   const [scanResult, setScanResult] = useState<ScanResultPayload | null>(null);
   const [activeTab, setActiveTab] = useState<"ats" | "matching" | "quality" | "parsed">("ats");
 
-  useEffect(() => {
-    const cachedResumes = getCached<{ resumes: SavedResumeOption[] }>("api:resumes");
-    const cachedScan = getCached<{ scan: ScanResultPayload | null }>("api:scan");
-    if (cachedResumes) setSavedResumes(cachedResumes.resumes || []);
-    if (cachedScan?.scan) {
-      setScanResult(cachedScan.scan);
-      setTargetRole(cachedScan.scan.target_role || "");
-    }
-
-    fetch("/api/resumes")
-      .then((r) => (r.ok ? r.json() : { resumes: [] }))
-      .then((d) => {
-        if (d.resumes && d.resumes.length > 0) {
-          setCached("api:resumes", d);
-          setSavedResumes(d.resumes);
-        }
-      });
-
-    fetch("/api/scan")
-      .then((r) => (r.ok ? r.json() : { scan: null }))
-      .then((d) => {
-        if (d.scan) {
-          setCached("api:scan", d);
-          setScanResult(d.scan);
-          setTargetRole(d.scan.target_role || "");
-        }
-      });
-  }, []);
-
   async function handleScan(e: React.FormEvent) {
     e.preventDefault();
     setError("");
-    if (!file && !selectedResumeId) {
-      setError("Please upload a PDF, DOCX, or DOC resume (or select a previously uploaded resume).");
+    if (!file) {
+      setError("Please upload a PDF, DOCX, or DOC resume.");
       return;
     }
     if (!targetRole.trim()) {
@@ -108,8 +71,7 @@ export default function ScannerPage() {
     setScanning(true);
     try {
       const formData = new FormData();
-      if (file) formData.append("file", file);
-      if (!file && selectedResumeId) formData.append("resumeId", selectedResumeId);
+      formData.append("file", file);
       formData.append("targetRole", targetRole.trim());
       formData.append("jobDescription", jobDescription.trim());
       formData.append("jobUrl", jobUrl.trim());
@@ -125,12 +87,6 @@ export default function ScannerPage() {
       const prevScans = getCached<{ scan: ScanResultPayload | null; scans: ScanResultPayload[] }>("api:scan")?.scans || [];
       const updatedScans = [data.scan, ...prevScans.filter((s) => s.id !== data.scan.id)].slice(0, 20);
       setCached("api:scan", { scan: data.scan, scans: updatedScans });
-      // Refresh saved resumes list
-      const rList = await fetch("/api/resumes").then((r) => r.json());
-      if (rList.resumes && rList.resumes.length > 0) {
-        setCached("api:resumes", rList);
-        setSavedResumes(rList.resumes);
-      }
     } catch {
       setError("Network error while analyzing your resume.");
     } finally {
@@ -177,33 +133,9 @@ export default function ScannerPage() {
                 onChange={(e) => {
                   const f = e.target.files?.[0] || null;
                   setFile(f);
-                  if (f) setSelectedResumeId("");
                 }}
               />
             </label>
-
-            {savedResumes.length > 0 && (
-              <div className="mt-3">
-                <label className="mb-1 block text-[11px] font-medium text-slate-500">
-                  Or re-scan a saved resume:
-                </label>
-                <select
-                  value={selectedResumeId}
-                  onChange={(e) => {
-                    setSelectedResumeId(e.target.value);
-                    if (e.target.value) setFile(null);
-                  }}
-                  className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs text-slate-700 focus:border-blue-500 focus:outline-none"
-                >
-                  <option value="">-- Select saved resume --</option>
-                  {savedResumes.map((r) => (
-                    <option key={r.id} value={r.id}>
-                      {r.file_name}
-                    </option>
-                  ))}
-                </select>
-              </div>
-            )}
           </div>
 
           <div>

@@ -109,16 +109,16 @@ export default function LandingPage() {
           </nav>
           <div className="flex items-center gap-3">
             <Link
-              href="/login"
+              href="/dashboard"
               className="rounded-xl px-4 py-2 text-sm font-medium text-slate-300 hover:text-white transition"
             >
-              Sign in
+              Dashboard
             </Link>
             <Link
-              href="/register"
+              href="/scanner"
               className="rounded-xl bg-blue-600 px-4 py-2 text-sm font-semibold text-white shadow-sm shadow-blue-600/30 hover:bg-blue-500 transition"
             >
-              Get Started Free
+              Scan Resume Free
             </Link>
             <ThemeToggle className="border-slate-700 bg-slate-900 text-slate-200 hover:bg-slate-800" />
           </div>
@@ -153,10 +153,10 @@ export default function LandingPage() {
                 <ArrowRight className="h-4 w-4" />
               </Link>
               <Link
-                href="/register"
+                href="/dashboard"
                 className="inline-flex items-center gap-2 rounded-xl border border-slate-700 bg-slate-900/70 px-6 py-3.5 text-sm font-semibold text-slate-200 transition hover:border-slate-500 hover:bg-slate-800"
               >
-                Create Free Account
+                Open Career Dashboard
               </Link>
             </div>
             <p className="mt-4 text-xs text-slate-400">
@@ -303,7 +303,7 @@ export default function LandingPage() {
                 ))}
               </ul>
               <Link
-                href="/register"
+                href="/scanner"
                 className="mt-8 block w-full rounded-xl border border-slate-700 py-3 text-center text-sm font-semibold hover:bg-slate-800 transition"
               >
                 Start Free
@@ -324,7 +324,7 @@ export default function LandingPage() {
                 ))}
               </ul>
               <Link
-                href="/register"
+                href="/scanner"
                 className="mt-8 block w-full rounded-xl bg-blue-600 py-3 text-center text-sm font-semibold text-white hover:bg-blue-500 transition"
               >
                 Get Started

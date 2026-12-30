@@ -1,13 +1,12 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import React, { useState } from "react";
 import Link from "next/link";
-import { usePathname, useRouter } from "next/navigation";
+import { usePathname } from "next/navigation";
 import {
   Compass,
   FileEdit,
   LayoutDashboard,
-  LogOut,
   Menu,
   MessageSquareCode,
   ScanSearch,
@@ -16,9 +15,7 @@ import {
   Wand2,
   X,
 } from "lucide-react";
-import { getCached, invalidateCache, setCached } from "@/lib/clientCache";
 import { ThemeToggle } from "@/components/ThemeToggle";
-import type { User } from "@/types";
 
 const NAV_ITEMS = [
   { href: "/dashboard", label: "Dashboard", icon: LayoutDashboard },
@@ -42,54 +39,7 @@ export function AppShell({
   actions?: React.ReactNode;
 }) {
   const pathname = usePathname();
-  const router = useRouter();
-  const cachedUser = getCached<User>("auth:me", 300_000);
-  const [user, setUser] = useState<User | null>(cachedUser);
-  const [loadingAuth, setLoadingAuth] = useState(!cachedUser);
   const [mobileOpen, setMobileOpen] = useState(false);
-
-  useEffect(() => {
-    let active = true;
-    fetch("/api/auth/me")
-      .then(async (res) => {
-        if (!res.ok) {
-          invalidateCache();
-          router.replace("/login");
-          return;
-        }
-        const data = await res.json();
-        if (active) {
-          setUser(data.user);
-          setCached("auth:me", data.user);
-        }
-      })
-      .catch(() => router.replace("/login"))
-      .finally(() => {
-        if (active) setLoadingAuth(false);
-      });
-    return () => {
-      active = false;
-    };
-  }, [router]);
-
-  async function handleLogout() {
-    invalidateCache();
-    await fetch("/api/auth/logout", { method: "POST" });
-    router.push("/login");
-  }
-
-  if (loadingAuth) {
-    return (
-      <div className="flex min-h-screen items-center justify-center bg-[#0A0F1E] text-white">
-        <div className="flex items-center gap-3 text-sm text-slate-300">
-          <div className="h-5 w-5 animate-spin rounded-full border-2 border-blue-500 border-t-transparent" />
-          Loading CareerPulse workspace...
-        </div>
-      </div>
-    );
-  }
-
-  if (!user) return null;
 
   return (
     <div className="flex min-h-screen bg-slate-50">
@@ -148,22 +98,15 @@ export function AppShell({
         </nav>
 
         <div className="border-t border-slate-800/80 p-4">
-          <div className="mb-3 flex items-center gap-3 rounded-xl bg-slate-900/80 px-3 py-2.5">
+          <div className="flex items-center gap-3 rounded-xl bg-slate-900/80 px-3 py-2.5">
             <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-blue-600/20 text-xs font-bold text-blue-400">
-              {user.name.slice(0, 2).toUpperCase()}
+              CP
             </div>
             <div className="min-w-0 flex-1">
-              <p className="truncate text-xs font-semibold text-white">{user.name}</p>
-              <p className="truncate text-[11px] text-slate-400">{user.email}</p>
+              <p className="truncate text-xs font-semibold text-white">CareerPulse Workspace</p>
+              <p className="truncate text-[11px] text-slate-400">Instant Access Mode</p>
             </div>
           </div>
-          <button
-            onClick={handleLogout}
-            className="flex w-full items-center justify-center gap-2 rounded-xl border border-slate-800 px-3 py-2 text-xs font-medium text-slate-300 transition hover:bg-slate-800 hover:text-white"
-          >
-            <LogOut className="h-3.5 w-3.5" />
-            Sign out
-          </button>
         </div>
       </aside>
 
